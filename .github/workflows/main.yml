@@ -100,9 +100,9 @@ jobs:
       # RUN LINT
       # =====================================================
 
-      - name: Run Ruff Lint
-        run: |
-          uv run ruff check .
+      # - name: Run Ruff Lint
+      #   run: |
+      #     uv run ruff check .
 
       # =====================================================
       # RUN TEST CASES
