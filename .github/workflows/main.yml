@@ -85,6 +85,7 @@ jobs:
       - name: Install Dependencies
         run: |
           uv sync
+          uv pip install pytest pytest-cov
 
       # =====================================================
       # VERIFY INSTALLATION
