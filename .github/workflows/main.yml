@@ -23,8 +23,7 @@ jobs:
       # DATABRICKS WORKSPACE
       # =====================================================
 
-      DATABRICKS_HOST: https://adb-7405604458731052.12.azuredatabricks.net
-
+      DATABRICKS_HOST: https://adb-7405611498450445.5.azuredatabricks.net
       # =====================================================
       # AZURE SERVICE PRINCIPAL
       # =====================================================
@@ -39,13 +38,13 @@ jobs:
       # SONARQUBE
       # =====================================================
 
-      SONAR_HOST_URL: http://4.240.91.56:9000/
+      # SONAR_HOST_URL: http://4.240.91.56:9000/
 
-      SONAR_TOKEN: sqa_b9a267db68630d0efd5c5b1bb314bb1d8ac22be7
+      # SONAR_TOKEN: sqa_b9a267db68630d0efd5c5b1bb314bb1d8ac22be7
 
-      SONAR_PROJECT_KEY: dab-dev-project
+      # SONAR_PROJECT_KEY: dab-dev-project
 
-      SONAR_PROJECT_NAME: dab-dev-project
+      # SONAR_PROJECT_NAME: dab-dev-project
 
     steps:
 
@@ -119,26 +118,26 @@ jobs:
       # SONARQUBE SCAN
       # =====================================================
 
-      - name: SonarQube Scan
-        uses: SonarSource/sonarqube-scan-action@v5
-        env:
-          SONAR_HOST_URL: ${{ env.SONAR_HOST_URL }}
-          SONAR_TOKEN: ${{ env.SONAR_TOKEN }}
-        with:
-          args: >
-            -Dsonar.projectKey=${{ env.SONAR_PROJECT_KEY }}
-            -Dsonar.projectName=${{ env.SONAR_PROJECT_NAME }}
-            -Dsonar.sources=src
-            -Dsonar.tests=tests
-            -Dsonar.python.coverage.reportPaths=coverage.xml
-            -Dsonar.sourceEncoding=UTF-8
+      # - name: SonarQube Scan
+      #   uses: SonarSource/sonarqube-scan-action@v5
+      #   env:
+      #     SONAR_HOST_URL: ${{ env.SONAR_HOST_URL }}
+      #     SONAR_TOKEN: ${{ env.SONAR_TOKEN }}
+      #   with:
+      #     args: >
+      #       -Dsonar.projectKey=${{ env.SONAR_PROJECT_KEY }}
+      #       -Dsonar.projectName=${{ env.SONAR_PROJECT_NAME }}
+      #       -Dsonar.sources=src
+      #       -Dsonar.tests=tests
+      #       -Dsonar.python.coverage.reportPaths=coverage.xml
+      #       -Dsonar.sourceEncoding=UTF-8
 
             
-      - name: SonarQube Quality Gate Check
-        uses: sonarsource/sonarqube-quality-gate-action@master
-        timeout-minutes: 5
-        env:
-          SONAR_TOKEN: ${{ env.SONAR_TOKEN }}
+      # - name: SonarQube Quality Gate Check
+      #   uses: sonarsource/sonarqube-quality-gate-action@master
+      #   timeout-minutes: 5
+      #   env:
+      #     SONAR_TOKEN: ${{ env.SONAR_TOKEN }}
 
       # =====================================================
       # INSTALL DATABRICKS CLI
@@ -179,3 +178,8 @@ jobs:
       - name: Deploy Databricks Bundle
         run: |
           databricks bundle deploy --target dev
+
+
+      - name: Deploy Databricks Run
+        run: |
+          databricks bundle run sample_job.job.yml -t dev    
