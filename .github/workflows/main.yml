@@ -182,4 +182,4 @@ jobs:
 
       - name: Deploy Databricks Run
         run: |
-          databricks bundle run sample_job.job.yml -t dev    
+          databricks bundle run sample_job -t dev    
