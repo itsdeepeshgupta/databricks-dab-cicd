@@ -1,185 +1,181 @@
-name: DAB DEV CI-CD
+# ============================================================
+# deploy.yml  —  MAIN pipeline (manual dispatch only)
+#
+# Stages:
+#   1. sonar-scan    (code quality gate)
+#   2. bundle-deploy (validate + deploy to Databricks workspace)
+#   3. run-*         (delegates to per-use-case runner workflow)
+# ============================================================
+
+name: "Deploy DAB Bundle"
 
 on:
-  push:
-    branches:
-      - main
-      - develop
+  workflow_dispatch:
+    inputs:
+      use_case:
+        description: "Use-case to deploy"
+        required: true
+        type: choice
+        options:
+          - m2m
+          - cio
+          - tbm
+          - erm
 
-  pull_request:
-    branches:
-      - main
-      - develop
+      target:
+        description: "Target environment"
+        required: true
+        type: choice
+        options:
+          - dev
+          - uat
+          - prod
+
+      skip_run:
+        description: "Skip bundle run stage (deploy only)"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: dab-deploy-${{ inputs.use_case }}-${{ inputs.target }}
+  cancel-in-progress: false
 
 jobs:
-
-  dab-ci-cd:
-
+  # ============================================================
+  # JOB 1 — SonarQube code scan
+  # ============================================================
+  sonar-scan:
+    name: "SonarQube Scan — ${{ inputs.use_case }} / ${{ inputs.target }}"
     runs-on: ubuntu-latest
+    environment: ${{ inputs.target }}-${{ inputs.use_case }}-shell    # secrets pulled from this env
 
     env:
-
-      # =====================================================
-      # DATABRICKS WORKSPACE
-      # =====================================================
-
-      DATABRICKS_HOST: https://adb-7405611498450445.5.azuredatabricks.net
-      # =====================================================
-      # AZURE SERVICE PRINCIPAL
-      # =====================================================
-
-      ARM_CLIENT_ID: 246cfd43-77c5-4c63-8f77-d6a19a3876ec
-
-      ARM_CLIENT_SECRET: EI58Q~nXSW2.mUL9-xxA94FtAkS-r-CtMvIn8bEZ
-
-      ARM_TENANT_ID: e4e34038-ea1f-4882-b6e8-ccd776459ca0
-
-      # =====================================================
-      # SONARQUBE
-      # =====================================================
-
-      # SONAR_HOST_URL: http://4.240.91.56:9000/
-
-      # SONAR_TOKEN: sqa_b9a267db68630d0efd5c5b1bb314bb1d8ac22be7
-
-      # SONAR_PROJECT_KEY: dab-dev-project
-
-      # SONAR_PROJECT_NAME: dab-dev-project
+      SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+      SONAR_TOKEN:    ${{ secrets.SONAR_TOKEN }}
 
     steps:
-
-      # =====================================================
-      # CHECKOUT REPOSITORY
-      # =====================================================
-
-      - name: Checkout Repository
+      - name: Checkout (sparse — use-case folder only)
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          sparse-checkout: |
+            use-cases/${{ inputs.use_case }}
+          sparse-checkout-cone: true
 
-      # =====================================================
-      # SETUP PYTHON
-      # =====================================================
+      - name: SonarQube Scan
+        uses: SonarSource/sonarqube-scan-action@v5
+        with:
+          projectBaseDir: use-cases/${{ inputs.use_case }}/src
+          args: >
+            -Dsonar.projectKey=${{ inputs.use_case }}_${{ inputs.target }}_bundle
+            -Dsonar.projectName="${{ inputs.use_case }} ${{ inputs.target }} Bundle"
+            -Dsonar.sources=.
+            -Dsonar.host.url=${{ env.SONAR_HOST_URL }}
+            -Dsonar.token=${{ env.SONAR_TOKEN }}
+            -Dsonar.exclusions=**/.bundle/**,**/__pycache__/**,**/resources/**
+
+  # ============================================================
+  # JOB 2 — Bundle validate + deploy
+  # ============================================================
+  bundle-deploy:
+    name: "Bundle Deploy — ${{ inputs.use_case }} / ${{ inputs.target }}"
+    runs-on: ubuntu-latest
+    needs: sonar-scan
+    environment: ${{ inputs.target }}-${{ inputs.use_case }}-shell    # e.g. dev-m2m-shell
+
+    env:
+      DATABRICKS_HOST:      ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_AUTH_TYPE: azure-client-secret
+      ARM_CLIENT_ID:        ${{ secrets.DATABRICKS_CLIENT_ID }}
+      ARM_CLIENT_SECRET:    ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+      ARM_TENANT_ID:        ${{ secrets.DATABRICKS_TENANT_ID }}
+
+    defaults:
+      run:
+        working-directory: use-cases/${{ inputs.use_case }}/src
+
+    steps:
+      - name: Checkout (sparse — use-case folder only)
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            use-cases/${{ inputs.use_case }}
+          sparse-checkout-cone: true
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      # =====================================================
-      # INSTALL UV + WHEEL + SETUPTOOLS
-      # =====================================================
-
-      - name: Install uv wheel setuptools
-        run: |
-          python -m pip install --upgrade pip
-          pip install uv
-          pip install wheel
-          pip install setuptools
-
-      # =====================================================
-      # INSTALL PROJECT DEPENDENCIES
-      # =====================================================
-
-      - name: Install Dependencies
-        run: |
-          uv sync
-          uv pip install pytest pytest-cov
-
-      # =====================================================
-      # VERIFY INSTALLATION
-      # =====================================================
-
-      - name: Verify Python Tools
-        run: |
-          python --version
-          pip --version
-          uv --version
-
-      # =====================================================
-      # RUN LINT
-      # =====================================================
-
-      # - name: Run Ruff Lint
-      #   run: |
-      #     uv run ruff check .
-
-      # =====================================================
-      # RUN TEST CASES
-      # =====================================================
-
-      - name: Run Pytest
-        run: |
-          uv run pytest tests/ \
-          --cov=src \
-          --cov-report=xml
-
-      # =====================================================
-      # SONARQUBE SCAN
-      # =====================================================
-
-      # - name: SonarQube Scan
-      #   uses: SonarSource/sonarqube-scan-action@v5
-      #   env:
-      #     SONAR_HOST_URL: ${{ env.SONAR_HOST_URL }}
-      #     SONAR_TOKEN: ${{ env.SONAR_TOKEN }}
-      #   with:
-      #     args: >
-      #       -Dsonar.projectKey=${{ env.SONAR_PROJECT_KEY }}
-      #       -Dsonar.projectName=${{ env.SONAR_PROJECT_NAME }}
-      #       -Dsonar.sources=src
-      #       -Dsonar.tests=tests
-      #       -Dsonar.python.coverage.reportPaths=coverage.xml
-      #       -Dsonar.sourceEncoding=UTF-8
-
-            
-      # - name: SonarQube Quality Gate Check
-      #   uses: sonarsource/sonarqube-quality-gate-action@master
-      #   timeout-minutes: 5
-      #   env:
-      #     SONAR_TOKEN: ${{ env.SONAR_TOKEN }}
-
-      # =====================================================
-      # INSTALL DATABRICKS CLI
-      # =====================================================
-
       - name: Install Databricks CLI
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
-
-      # =====================================================
-      # VERIFY DATABRICKS CLI
-      # =====================================================
-
-      - name: Verify Databricks CLI
-        run: |
-          databricks version
-
-      # =====================================================
-      # VERIFY AUTHENTICATION
-      # =====================================================
+        uses: databricks/setup-cli@main
 
       - name: Verify Databricks Authentication
         run: |
-          databricks current-user me
+          set -euo pipefail
+          databricks auth env
+          databricks auth describe
 
-      # =====================================================
-      # VALIDATE DATABRICKS ASSET BUNDLE
-      # =====================================================
-
-      - name: Validate Databricks Bundle
+      - name: Bundle Validate
         run: |
-          databricks bundle validate
+          set -euo pipefail
+          databricks bundle validate -t ${{ inputs.target }}
 
-      # =====================================================
-      # DEPLOY DATABRICKS ASSET BUNDLE
-      # =====================================================
-
-      - name: Deploy Databricks Bundle
+      - name: Bundle Deploy
         run: |
-          databricks bundle deploy --target dev
+          set -euo pipefail
+          databricks bundle deploy -t ${{ inputs.target }}
 
-
-      - name: Deploy Databricks Run
+      - name: Bundle Summary
+        if: always()
         run: |
-          databricks bundle run sample_job -t dev    
+          set -euo pipefail
+          databricks bundle summary -t ${{ inputs.target }}
+
+  # ============================================================
+  # JOB 3a — Call M2M runner pipeline
+  # ============================================================
+  run-m2m:
+    name: "Run M2M Jobs"
+    needs: bundle-deploy
+    if: ${{ inputs.skip_run == false && inputs.use_case == 'm2m' }}
+    uses: ./.github/workflows/run-m2m.yml
+    with:
+      target: ${{ inputs.target }}
+    secrets: inherit
+
+  # ============================================================
+  # JOB 3b — Call CIO runner pipeline
+  # ============================================================
+  run-cio:
+    name: "Run CIO Jobs"
+    needs: bundle-deploy
+    if: ${{ inputs.skip_run == false && inputs.use_case == 'cio' }}
+    uses: ./.github/workflows/run-cio.yml
+    with:
+      target: ${{ inputs.target }}
+    secrets: inherit
+
+  # ============================================================
+  # JOB 3c — Call TBM runner pipeline
+  # ============================================================
+  run-tbm:
+    name: "Run TBM Jobs"
+    needs: bundle-deploy
+    if: ${{ inputs.skip_run == false && inputs.use_case == 'tbm' }}
+    uses: ./.github/workflows/run-tbm.yml
+    with:
+      target: ${{ inputs.target }}
+    secrets: inherit
+
+  # ============================================================
+  # JOB 3d — Call ERM runner pipeline
+  # ============================================================
+  run-erm:
+    name: "Run ERM Jobs"
+    needs: bundle-deploy
+    if: ${{ inputs.skip_run == false && inputs.use_case == 'erm' }}
+    uses: ./.github/workflows/run-erm.yml
+    with:
+      target: ${{ inputs.target }}
+    secrets: inherit
