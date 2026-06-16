@@ -1,9 +1,9 @@
 bundle:
-  name: practice-demo
+  name: tbm-demo
   uuid: 334571b0-6029-40ce-aea5-7c8f632a723f
 
 include:
-  - resources/sample_job.job.yml
+  - resources/*.yml
 
 artifacts:
   python_artifact:
@@ -20,6 +20,17 @@ variables:
 targets:
 
   dev:
+    mode: development
+    default: true
+
+    workspace:
+      host: https://adb-7405611196189899.19.azuredatabricks.net
+
+    variables:
+      catalog: deepesh_catalog
+      schema: ${workspace.current_user.short_name}
+
+  uat:
     mode: development
     default: true
 
