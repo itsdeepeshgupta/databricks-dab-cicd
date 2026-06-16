@@ -54,14 +54,9 @@ jobs:
       - name: Run metadata_setup
         run: |
           set -euo pipefail
-          databricks bundle run metadata_setup -t ${{ inputs.target }}
+          databricks bundle run sample_job -t ${{ inputs.target }}
 
       - name: Run deploy_agents
         run: |
           set -euo pipefail
-          databricks bundle run deploy_agents -t ${{ inputs.target }}
-
-      - name: Run dab_v2_app
-        run: |
-          set -euo pipefail
-          databricks bundle run dab_v2_app -t ${{ inputs.target }}
+          databricks bundle run start_etl -t ${{ inputs.target }}
