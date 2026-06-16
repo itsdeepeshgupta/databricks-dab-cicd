@@ -110,6 +110,15 @@ jobs:
       - name: Install Databricks CLI
         uses: databricks/setup-cli@main
 
+      - name: Install uv (Python wheel builder)
+        uses: astral-sh/setup-uv@v3
+
+      - name: Install wheel package
+        run: |
+          set -euo pipefail
+          pip install --upgrade wheel
+          pip show wheel
+
       - name: Verify Databricks Authentication
         run: |
           set -euo pipefail
