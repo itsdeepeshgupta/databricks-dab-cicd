@@ -3,7 +3,7 @@ bundle:
   uuid: 334571b0-6029-40ce-aea5-7c8f632a723f
 
 include:
-  - resources/sample_job.job.yml
+  - resources/*.yml
 
 artifacts:
   python_artifact:
