@@ -1,0 +1,67 @@
+# ============================================================
+# run-m2m.yml  —  M2M runner pipeline
+#
+# Called by deploy.yml when use_case == "m2m".
+# This workflow is NOT manually triggerable — invoked only by main.
+# ============================================================
+
+name: "Run — M2M Jobs"
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        required: true
+        type: string
+
+env:
+  DATABRICKS_AUTH_TYPE: azure-client-secret
+
+jobs:
+  run-jobs:
+    name: "Run M2M jobs on ${{ inputs.target }}"
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target }}-m2m-shell    # e.g. dev-m2m-shell
+
+    env:
+      DATABRICKS_HOST:   ${{ secrets.DATABRICKS_HOST }}
+      ARM_CLIENT_ID:     ${{ secrets.DATABRICKS_CLIENT_ID }}
+      ARM_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+      ARM_TENANT_ID:     ${{ secrets.DATABRICKS_TENANT_ID }}
+
+    defaults:
+      run:
+        working-directory: use-cases/m2m/src
+
+    steps:
+      - name: Checkout (sparse — m2m only)
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            use-cases/m2m
+          sparse-checkout-cone: true
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Databricks CLI
+        uses: databricks/setup-cli@main
+
+      # ── M2M-specific jobs in execution order ──────────────────────────────
+
+      - name: Run metadata_setup
+        run: |
+          set -euo pipefail
+          databricks bundle run metadata_setup -t ${{ inputs.target }}
+
+      - name: Run deploy_agents
+        run: |
+          set -euo pipefail
+          databricks bundle run deploy_agents -t ${{ inputs.target }}
+
+      - name: Run dab_v2_app
+        run: |
+          set -euo pipefail
+          databricks bundle run dab_v2_app -t ${{ inputs.target }}

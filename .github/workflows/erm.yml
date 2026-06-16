@@ -1,0 +1,69 @@
+# ============================================================
+# run-erm.yml  —  ERM runner pipeline
+#
+# Called by deploy.yml when use_case == "erm".
+# This workflow is NOT manually triggerable — invoked only by main.
+# Replace the example jobs below with actual ERM job keys
+# from use-cases/erm/src/databricks.yml.
+# ============================================================
+
+name: "Run — ERM Jobs"
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        required: true
+        type: string
+
+env:
+  DATABRICKS_AUTH_TYPE: azure-client-secret
+
+jobs:
+  run-jobs:
+    name: "Run ERM jobs on ${{ inputs.target }}"
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target }}-erm-shell    # e.g. dev-erm-shell
+
+    env:
+      DATABRICKS_HOST:   ${{ secrets.DATABRICKS_HOST }}
+      ARM_CLIENT_ID:     ${{ secrets.DATABRICKS_CLIENT_ID }}
+      ARM_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+      ARM_TENANT_ID:     ${{ secrets.DATABRICKS_TENANT_ID }}
+
+    defaults:
+      run:
+        working-directory: use-cases/erm/src
+
+    steps:
+      - name: Checkout (sparse — erm only)
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            use-cases/erm
+          sparse-checkout-cone: true
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Databricks CLI
+        uses: databricks/setup-cli@main
+
+      # ── ERM-specific jobs — REPLACE WITH ACTUAL JOB KEYS ─────────────────
+
+      - name: Run erm_risk_load
+        run: |
+          set -euo pipefail
+          databricks bundle run erm_risk_load -t ${{ inputs.target }}
+
+      - name: Run erm_risk_score
+        run: |
+          set -euo pipefail
+          databricks bundle run erm_risk_score -t ${{ inputs.target }}
+
+      - name: Run erm_report
+        run: |
+          set -euo pipefail
+          databricks bundle run erm_report -t ${{ inputs.target }}

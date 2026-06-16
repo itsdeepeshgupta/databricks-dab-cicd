@@ -1,0 +1,69 @@
+# ============================================================
+# run-cio.yml  —  CIO runner pipeline
+#
+# Called by deploy.yml when use_case == "cio".
+# This workflow is NOT manually triggerable — invoked only by main.
+# Replace the example jobs below with actual CIO job keys
+# from use-cases/cio/src/databricks.yml.
+# ============================================================
+
+name: "Run — CIO Jobs"
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        required: true
+        type: string
+
+env:
+  DATABRICKS_AUTH_TYPE: azure-client-secret
+
+jobs:
+  run-jobs:
+    name: "Run CIO jobs on ${{ inputs.target }}"
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target }}-cio-shell    # e.g. dev-cio-shell
+
+    env:
+      DATABRICKS_HOST:   ${{ secrets.DATABRICKS_HOST }}
+      ARM_CLIENT_ID:     ${{ secrets.DATABRICKS_CLIENT_ID }}
+      ARM_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+      ARM_TENANT_ID:     ${{ secrets.DATABRICKS_TENANT_ID }}
+
+    defaults:
+      run:
+        working-directory: use-cases/cio/src
+
+    steps:
+      - name: Checkout (sparse — cio only)
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            use-cases/cio
+          sparse-checkout-cone: true
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Databricks CLI
+        uses: databricks/setup-cli@main
+
+      # ── CIO-specific jobs — REPLACE WITH ACTUAL JOB KEYS ─────────────────
+
+      - name: Run cio_ingest
+        run: |
+          set -euo pipefail
+          databricks bundle run cio_ingest -t ${{ inputs.target }}
+
+      - name: Run cio_transform
+        run: |
+          set -euo pipefail
+          databricks bundle run cio_transform -t ${{ inputs.target }}
+
+      - name: Run cio_publish
+        run: |
+          set -euo pipefail
+          databricks bundle run cio_publish -t ${{ inputs.target }}

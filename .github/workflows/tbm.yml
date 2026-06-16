@@ -1,0 +1,69 @@
+# ============================================================
+# run-tbm.yml  —  TBM runner pipeline
+#
+# Called by deploy.yml when use_case == "tbm".
+# This workflow is NOT manually triggerable — invoked only by main.
+# Replace the example jobs below with actual TBM job keys
+# from use-cases/tbm/src/databricks.yml.
+# ============================================================
+
+name: "Run — TBM Jobs"
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        required: true
+        type: string
+
+env:
+  DATABRICKS_AUTH_TYPE: azure-client-secret
+
+jobs:
+  run-jobs:
+    name: "Run TBM jobs on ${{ inputs.target }}"
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target }}-tbm-shell    # e.g. dev-tbm-shell
+
+    env:
+      DATABRICKS_HOST:   ${{ secrets.DATABRICKS_HOST }}
+      ARM_CLIENT_ID:     ${{ secrets.DATABRICKS_CLIENT_ID }}
+      ARM_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+      ARM_TENANT_ID:     ${{ secrets.DATABRICKS_TENANT_ID }}
+
+    defaults:
+      run:
+        working-directory: use-cases/tbm/src
+
+    steps:
+      - name: Checkout (sparse — tbm only)
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            use-cases/tbm
+          sparse-checkout-cone: true
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Databricks CLI
+        uses: databricks/setup-cli@main
+
+      # ── TBM-specific jobs — REPLACE WITH ACTUAL JOB KEYS ─────────────────
+
+      - name: Run tbm_bronze
+        run: |
+          set -euo pipefail
+          databricks bundle run tbm_bronze -t ${{ inputs.target }}
+
+      - name: Run tbm_silver
+        run: |
+          set -euo pipefail
+          databricks bundle run tbm_silver -t ${{ inputs.target }}
+
+      - name: Run tbm_gold
+        run: |
+          set -euo pipefail
+          databricks bundle run tbm_gold -t ${{ inputs.target }}
