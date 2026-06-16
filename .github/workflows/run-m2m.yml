@@ -31,7 +31,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: use-cases/m2m/src
+        working-directory: use-cases/m2m
 
     steps:
       - name: Checkout (sparse — m2m only)
