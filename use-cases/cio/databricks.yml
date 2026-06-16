@@ -1,0 +1,46 @@
+bundle:
+  name: practice-demo
+  uuid: 334571b0-6029-40ce-aea5-7c8f632a723f
+
+include:
+  - resources/sample_job.job.yml
+
+artifacts:
+  python_artifact:
+    type: whl
+    build: uv build --wheel
+
+variables:
+  catalog:
+    description: The catalog to use
+
+  schema:
+    description: The schema to use
+
+targets:
+
+  dev:
+    mode: development
+    default: true
+
+    workspace:
+      host: https://adb-7405611196189899.19.azuredatabricks.net
+
+    variables:
+      catalog: deepesh_catalog
+      schema: ${workspace.current_user.short_name}
+
+  prod:
+    mode: production
+
+    workspace:
+      host: https://adb-7405611196189899.19.azuredatabricks.net
+      root_path: /Workspace/Users/deepesh.gupta@celebaltech.com/.bundle/${bundle.name}/${bundle.target}
+
+    variables:
+      catalog: deepesh_catalog
+      schema: prod
+
+    permissions:
+      - user_name: deepesh.gupta@celebaltech.com
+        level: CAN_MANAGE
