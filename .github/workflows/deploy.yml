@@ -65,14 +65,14 @@ jobs:
       - name: SonarQube Scan
         uses: SonarSource/sonarqube-scan-action@v5
         with:
-          projectBaseDir: use-cases/${{ inputs.use_case }}/src
+          projectBaseDir: use-cases/${{ inputs.use_case }}
           args: >
             -Dsonar.projectKey=${{ inputs.use_case }}_${{ inputs.target }}_bundle
             -Dsonar.projectName="${{ inputs.use_case }} ${{ inputs.target }} Bundle"
-            -Dsonar.sources=.
+            -Dsonar.sources=src
             -Dsonar.host.url=${{ env.SONAR_HOST_URL }}
             -Dsonar.token=${{ env.SONAR_TOKEN }}
-            -Dsonar.exclusions=**/.bundle/**,**/__pycache__/**,**/resources/**
+            -Dsonar.exclusions=**/.bundle/**,**/__pycache__/**,**/*_test.py
 
   # ============================================================
   # JOB 2 — Bundle validate + deploy
@@ -92,7 +92,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: use-cases/${{ inputs.use_case }}/src
+        working-directory: use-cases/${{ inputs.use_case }}
 
     steps:
       - name: Checkout (sparse — use-case folder only)
