@@ -53,17 +53,12 @@ jobs:
 
       # ── TBM-specific jobs — REPLACE WITH ACTUAL JOB KEYS ─────────────────
 
-      - name: Run tbm_bronze
+      - name: Run sample_job
         run: |
           set -euo pipefail
-          databricks bundle run tbm_bronze -t ${{ inputs.target }}
+          databricks bundle run sample_job -t ${{ inputs.target }}
 
-      - name: Run tbm_silver
+      - name: Run etl_pipeline
         run: |
           set -euo pipefail
-          databricks bundle run tbm_silver -t ${{ inputs.target }}
-
-      - name: Run tbm_gold
-        run: |
-          set -euo pipefail
-          databricks bundle run tbm_gold -t ${{ inputs.target }}
+          databricks bundle run start_etl -t ${{ inputs.target }}
