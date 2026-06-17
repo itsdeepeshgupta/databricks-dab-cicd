@@ -28,7 +28,7 @@ targets:
       
 
     variables:
-      catalog: deepesh_catalog
+      catalog: hive_metastore
       schema: ${workspace.current_user.short_name}
 
   prod:
