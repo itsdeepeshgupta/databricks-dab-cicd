@@ -29,8 +29,7 @@ targets:
 
     variables:
       catalog: deepesh_catalog
-      schema: ${workspace.current_user.short_name}
-
+      schema: dev
   prod:
     mode: production
 
