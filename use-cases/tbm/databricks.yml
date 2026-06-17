@@ -24,28 +24,26 @@ targets:
     default: true
 
     workspace:
-      host: https://adb-7405611196189899.19.azuredatabricks.net
-
+      host: https://adb-7405604487143851.11.azuredatabricks.net
     variables:
       catalog: deepesh_catalog
       schema: ${workspace.current_user.short_name}
-
   uat:
-    mode: development
+    mode: production
     default: true
 
     workspace:
-      host: https://adb-7405611196189899.19.azuredatabricks.net
-
+      host: https://adb-7405604487143851.11.azuredatabricks.net
+      root_path: /Workspace/Shared/tbm
     variables:
       catalog: deepesh_catalog
-      schema: ${workspace.current_user.short_name}
+      schema: tbm
 
   prod:
     mode: production
 
     workspace:
-      host: https://adb-7405611196189899.19.azuredatabricks.net
+      host: https://adb-7405604487143851.11.azuredatabricks.net      
       root_path: /Workspace/Users/deepesh.gupta@celebaltech.com/.bundle/${bundle.name}/${bundle.target}
 
     variables:
