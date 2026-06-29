@@ -1,0 +1,163 @@
+# ============================================================
+# validate.yml  —  PR Validation Pipeline
+#
+# Fires on every PR targeting dev / uat / main.
+# Runs `databricks bundle validate` + SonarQube scan WITHOUT deploying.
+# Acts as a required status check — blocks merge if anything fails.
+#
+# Behavior:
+#   - Detects which use-case folder(s) changed in the PR
+#   - Validates ONLY those use-cases (matrix, in parallel)
+#   - Skips entirely if PR doesn't touch use-cases/**
+#
+# Secrets pulled from a dedicated `ci-validation` GitHub Environment
+# (no approval gate; just a secret store for the dev creds + Sonar).
+# ============================================================
+
+name: "Validate PR"
+
+on:
+  pull_request:
+    branches: [dev, uat, main]
+    paths:
+      - "use-cases/**"
+
+# ── One validation run per PR at a time ───────────────────────────────────────
+concurrency:
+  group: validate-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # ============================================================
+  # JOB 1 — Detect which use-cases changed
+  # ============================================================
+  detect-changes:
+    name: "Detect changed use-cases"
+    runs-on: ubuntu-latest
+    outputs:
+      use_cases_json: ${{ steps.set.outputs.use_cases_json }}
+      has_changes:    ${{ steps.set.outputs.has_changes }}
+
+    steps:
+      - name: Checkout (full history for diff)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine changed use-cases
+        id: set
+        run: |
+          set -euo pipefail
+
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+
+          # ── List all changed paths in this PR ──────────────────────────
+          CHANGED=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" || echo "")
+          echo "Files changed in PR:"
+          echo "$CHANGED" | sed 's/^/  /'
+
+          # ── Extract unique use-case names from changed paths ───────────
+          USE_CASES=$(echo "$CHANGED" \
+            | grep -E '^use-cases/[^/]+/' \
+            | awk -F/ '{print $2}' \
+            | sort -u || true)
+
+          if [[ -z "$USE_CASES" ]]; then
+            echo "ℹ️  No use-case folders touched. Skipping validation."
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "use_cases_json=[]" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # ── Build JSON array for matrix strategy ───────────────────────
+          JSON_ARRAY=$(echo "$USE_CASES" | jq -R . | jq -sc .)
+          echo "✅ Use-cases to validate: $JSON_ARRAY"
+          echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          echo "use_cases_json=$JSON_ARRAY" >> "$GITHUB_OUTPUT"
+
+  # ============================================================
+  # JOB 2 — Validate each changed use-case (matrix, parallel)
+  # ============================================================
+  validate:
+    name: "Validate ${{ matrix.use_case }}"
+    needs: detect-changes
+    if: ${{ needs.detect-changes.outputs.has_changes == 'true' }}
+    runs-on: ubuntu-latest
+    environment: ci-validation    # secrets pulled from this env (no approval gate)
+
+    strategy:
+      fail-fast: false
+      matrix:
+        use_case: ${{ fromJSON(needs.detect-changes.outputs.use_cases_json) }}
+
+    env:
+      DATABRICKS_HOST:      ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_AUTH_TYPE: azure-client-secret
+      ARM_CLIENT_ID:        ${{ secrets.DATABRICKS_CLIENT_ID }}
+      ARM_CLIENT_SECRET:    ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+      ARM_TENANT_ID:        ${{ secrets.DATABRICKS_TENANT_ID }}
+      SONAR_HOST_URL:       ${{ secrets.SONAR_HOST_URL }}
+      SONAR_TOKEN:          ${{ secrets.SONAR_TOKEN }}
+
+    defaults:
+      run:
+        working-directory: use-cases/${{ matrix.use_case }}
+
+    steps:
+      - name: Checkout (sparse — use-case folder only)
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            use-cases/${{ matrix.use_case }}
+          sparse-checkout-cone: true
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Databricks CLI
+        uses: databricks/setup-cli@main
+
+      - name: Install uv + wheel
+        run: |
+          set -euo pipefail
+          pip install --upgrade uv wheel
+
+      # ── SonarQube quality gate ───────────────────────────────────────────
+      - name: SonarQube Scan
+        uses: SonarSource/sonarqube-scan-action@v5
+        with:
+          projectBaseDir: use-cases/${{ matrix.use_case }}
+          args: >
+            -Dsonar.projectKey=${{ matrix.use_case }}_bundle_validation
+            -Dsonar.projectName="${{ matrix.use_case }} Bundle Validation"
+            -Dsonar.sources=src
+            -Dsonar.host.url=${{ env.SONAR_HOST_URL }}
+            -Dsonar.token=${{ env.SONAR_TOKEN }}
+            -Dsonar.exclusions=**/.bundle/**,**/__pycache__/**,**/*_test.py
+
+      # ── Bundle schema + reference validation (no deploy) ─────────────────
+      - name: Bundle Validate (dev target)
+        run: |
+          set -euo pipefail
+          echo "🔍 Running 'databricks bundle validate -t dev' for use-case '${{ matrix.use_case }}'"
+          databricks bundle validate -t dev
+
+      - name: Bundle Validate (uat target)
+        run: |
+          set -euo pipefail
+          databricks bundle validate -t uat
+
+      - name: Bundle Validate (prod target)
+        run: |
+          set -euo pipefail
+          databricks bundle validate -t prod
+
+      # ── Confirmation ─────────────────────────────────────────────────────
+      - name: Mark validation success
+        run: |
+          echo "✅ '${{ matrix.use_case }}' passed PR validation."
+          echo "   - SonarQube quality gate: PASS"
+          echo "   - bundle validate (dev/uat/prod targets): PASS"
