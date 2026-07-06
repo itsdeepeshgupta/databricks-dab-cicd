@@ -16,9 +16,15 @@
 #
 # Stages:
 #   0. resolve       (derive target from branch; reject other branches)
-#   1. sonar-scan    (code quality gate)
+#   1. sonar-scan    (code quality gate — DEV ONLY, skipped on uat/prod)
 #   2. bundle-deploy (validate + deploy to Databricks workspace)
 #   3. run-*         (delegates to per-use-case runner workflow)
+#
+# SonarQube rationale: Sonar is a development-stage feedback tool.
+# By the time code reaches UAT it has already passed Sonar on dev
+# and been reviewed via PR. Re-scanning on UAT/prod adds CI time with
+# zero additional value and risks blocking prod on Sonar infra issues.
+# Industry standard: scan on dev (and PR), not on UAT/prod.
 # ============================================================
 
 name: "Deploy DAB Bundle"
@@ -81,12 +87,14 @@ jobs:
           echo "✅ Will deploy ${{ inputs.use_case }} to environment '$TARGET-${{ inputs.use_case }}-shell'"
 
   # ============================================================
-  # JOB 1 — SonarQube code scan
+  # JOB 1 — SonarQube code scan (DEV ONLY)
+  # Skipped automatically on uat and prod branches.
   # ============================================================
   sonar-scan:
     name: "SonarQube Scan — ${{ inputs.use_case }} / ${{ needs.resolve.outputs.target }}"
     runs-on: ubuntu-latest
     needs: resolve
+    if: ${{ needs.resolve.outputs.target == 'dev' }}
     environment: ${{ needs.resolve.outputs.target }}-${{ inputs.use_case }}-shell
 
     env:
@@ -115,11 +123,20 @@ jobs:
 
   # ============================================================
   # JOB 2 — Bundle validate + deploy
+  # Runs after sonar-scan on dev (sonar must pass).
+  # Runs directly after resolve on uat/prod (sonar is skipped).
   # ============================================================
   bundle-deploy:
     name: "Bundle Deploy — ${{ inputs.use_case }} / ${{ needs.resolve.outputs.target }}"
     runs-on: ubuntu-latest
     needs: [resolve, sonar-scan]
+    # sonar-scan is skipped on uat/prod — a skipped job would normally
+    # block this job too. 'if: always()' lets this job evaluate its own
+    # condition regardless, then we guard against sonar actually failing.
+    if: |
+      always() &&
+      needs.resolve.result == 'success' &&
+      (needs.sonar-scan.result == 'success' || needs.sonar-scan.result == 'skipped')
     environment: ${{ needs.resolve.outputs.target }}-${{ inputs.use_case }}-shell
 
     env:
@@ -186,7 +203,11 @@ jobs:
   run-m2m:
     name: "Run M2M Jobs"
     needs: [resolve, bundle-deploy]
-    if: ${{ inputs.skip_run == false && inputs.use_case == 'm2m' }}
+    if: |
+      always() &&
+      needs.bundle-deploy.result == 'success' &&
+      inputs.skip_run == false &&
+      inputs.use_case == 'm2m'
     uses: ./.github/workflows/run-m2m.yml
     with:
       target: ${{ needs.resolve.outputs.target }}
@@ -198,7 +219,11 @@ jobs:
   run-cio:
     name: "Run CIO Jobs"
     needs: [resolve, bundle-deploy]
-    if: ${{ inputs.skip_run == false && inputs.use_case == 'cio' }}
+    if: |
+      always() &&
+      needs.bundle-deploy.result == 'success' &&
+      inputs.skip_run == false &&
+      inputs.use_case == 'cio'
     uses: ./.github/workflows/run-cio.yml
     with:
       target: ${{ needs.resolve.outputs.target }}
@@ -210,7 +235,11 @@ jobs:
   run-tbm:
     name: "Run TBM Jobs"
     needs: [resolve, bundle-deploy]
-    if: ${{ inputs.skip_run == false && inputs.use_case == 'tbm' }}
+    if: |
+      always() &&
+      needs.bundle-deploy.result == 'success' &&
+      inputs.skip_run == false &&
+      inputs.use_case == 'tbm'
     uses: ./.github/workflows/run-tbm.yml
     with:
       target: ${{ needs.resolve.outputs.target }}
@@ -222,7 +251,11 @@ jobs:
   run-erm:
     name: "Run ERM Jobs"
     needs: [resolve, bundle-deploy]
-    if: ${{ inputs.skip_run == false && inputs.use_case == 'erm' }}
+    if: |
+      always() &&
+      needs.bundle-deploy.result == 'success' &&
+      inputs.skip_run == false &&
+      inputs.use_case == 'erm'
     uses: ./.github/workflows/run-erm.yml
     with:
       target: ${{ needs.resolve.outputs.target }}
