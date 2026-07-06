@@ -1,6 +1,5 @@
 bundle:
   name: tbm-demo
-  uuid: 334571b0-6029-40ce-aea5-7c8f632a723f
 
 include:
   - resources/*.yml
@@ -24,7 +23,7 @@ targets:
     default: true
 
     workspace:
-      host: https://adb-7405605818539106.6.azuredatabricks.net
+      host: https://adb-7405615807068629.9.azuredatabricks.net
     variables:
       catalog: deepesh_catalog
       schema: ${workspace.current_user.short_name}
@@ -33,7 +32,7 @@ targets:
     default: true
 
     workspace:
-      host: https://adb-7405605818539106.6.azuredatabricks.net
+      host: https://adb-7405615807068629.9.azuredatabricks.net
       root_path: /Workspace/Shared/tbm
     variables:
       catalog: deepesh_catalog
@@ -43,7 +42,7 @@ targets:
     mode: production
 
     workspace:
-      host: https://adb-7405605818539106.6.azuredatabricks.net      
+      host: https://adb-7405615807068629.9.azuredatabricks.net      
       root_path: /Workspace/Users/deepesh.gupta@celebaltech.com/.bundle/${bundle.name}/${bundle.target}
 
     variables:
